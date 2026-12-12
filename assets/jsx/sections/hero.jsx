@@ -238,8 +238,8 @@ function Hero() {
         <img
           src="/assets/image/hero_image.webp"
           alt={profile.fullName}
-          width={1323}
-          height={1189}
+          width={1056}
+          height={949}
           className="h-full w-auto max-w-none object-contain object-bottom [mask-image:linear-gradient(to_bottom,#000_70%,transparent_96%)] [-webkit-mask-image:linear-gradient(to_bottom,#000_70%,transparent_96%)] sm:[-webkit-mask-image:none] sm:[mask-image:none]"
         />
       </div>
