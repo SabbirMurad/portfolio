@@ -6,7 +6,7 @@ function Journey() {
         <SplitHeading
           as="h2"
           text="Purpose-driven work for modern companies"
-          className="display text-display-lg max-w-[14ch]"
+          className="display max-w-[16ch] text-[clamp(2.15rem,6.5vw,6rem)]"
         />
 
         <div className="mt-16 border-t border-line">

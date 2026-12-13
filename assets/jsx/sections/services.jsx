@@ -1,4 +1,4 @@
-/* global React, Reveal, RevealLayer, SplitHeading, services */
+/* global React, SplitHeading, reducedMotion, services */
 /*
  * A small looping "scene" per service, keyed by data.jsx's `icon` field — a
  * server blinking and pushing packets out, a browser loading, a phone feed
@@ -211,155 +211,213 @@ function ServiceScene({ icon, tone }) {
   }
 }
 
+
+/*
+ * The section is a pinned story: one service on screen at a time, and the
+ * scroll itself moves it — nothing here plays on a timer. Each scene carries
+ * two numbers the scroll handler writes, --in (1 while it is still to come,
+ * easing to 0 as it lands) and --out (0 while it is current, rising to 1 as
+ * it leaves). Everything that moves is a calc() over those two in
+ * global.css (.svc-*), so a frame is two custom properties per scene.
+ *
+ * Each scene flies its own path, so no two switches look alike:
+ *   card   — where the illustration comes from and where it goes, with a
+ *            3D turn on the way (vw/vh so the path scales with the screen)
+ *   text   — the same for the words, in px; the title, blurb and tags ride
+ *            it at 1×, 1.35× and 1.7×, which is what spreads them apart
+ *            into layers while they move and settles them together at rest
+ *   ghost  — which way the huge outlined number slides
+ * The first scene never enters (it is already there when the section
+ * pins) and the last never leaves, so their unused halves are left at 0.
+ */
+const SVC_PATHS = [
+  {
+    card: { ix: "80vw", iy: "14vh", iry: "-48deg", irz: "9deg", ox: "-34vw", oy: "-105vh", orx: "24deg", orz: "-16deg" },
+    text: { tix: "0px", tiy: "140px", tox: "0px", toy: "-140px" },
+    gx: "-30vw",
+  },
+  {
+    card: { ix: "-70vw", iy: "75vh", iry: "40deg", irz: "-18deg", ox: "105vw", oy: "-12vh", ory: "-50deg", orz: "10deg" },
+    text: { tix: "220px", tiy: "0px", tox: "-200px", toy: "0px" },
+    gx: "30vw",
+  },
+  {
+    card: { iy: "105vh", irx: "58deg", is: "-0.3", ox: "-105vw", oy: "10vh", ory: "52deg", orz: "-8deg" },
+    text: { tix: "-220px", tiy: "0px", tox: "0px", toy: "-150px" },
+    gx: "-30vw",
+  },
+  {
+    card: { ix: "-10vw", iy: "-40vh", irx: "-30deg", irz: "12deg", is: "1.3", ox: "70vw", oy: "105vh", orz: "20deg" },
+    text: { tix: "0px", tiy: "-150px", tox: "220px", toy: "0px" },
+    gx: "30vw",
+  },
+  {
+    card: { ix: "90vw", iy: "-20vh", iry: "-60deg", irz: "-10deg", ox: "-20vw", oy: "105vh", orx: "-40deg", os: "-0.3" },
+    text: { tix: "0px", tiy: "160px", tox: "-220px", toy: "0px" },
+    gx: "-30vw",
+  },
+  {
+    card: { irz: "-25deg", is: "-0.7", oy: "-105vh", orx: "50deg", os: "0.2" },
+    text: { tix: "200px", tiy: "60px", tox: "0px", toy: "-150px" },
+    gx: "30vw",
+  },
+  {
+    card: { ix: "-90vw", iy: "30vh", iry: "55deg", irz: "14deg" },
+    text: { tix: "0px", tiy: "160px", tox: "0px", toy: "0px" },
+    gx: "-30vw",
+  },
+];
+
+// The scroll spent holding a scene still at each end of its stretch, as a
+// share of one step: 0.18 leaves the middle 64% for the hand-over.
+const SVC_HOLD = 0.18;
+// Scroll per service, in viewports. The track height in global.css reads the
+// same number (--svc-step), so the two always agree.
+const SVC_STEP = 0.8;
+const svcEase = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const svcClamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+function svcVars(i) {
+  const p = SVC_PATHS[i % SVC_PATHS.length];
+  const v = { "--gx": p.gx };
+  Object.entries(p.card).forEach(([k, val]) => (v["--" + k] = val));
+  Object.entries(p.text).forEach(([k, val]) => (v["--" + k] = val));
+  v["--in"] = i === 0 ? 0 : 1;
+  v["--out"] = 0;
+  return v;
+}
+
 function Services() {
   const { useState, useEffect, useRef } = React;
-  const ref = useRef(null);
+  const trackRef = useRef(null);
+  const [motion] = useState(() => !reducedMotion());
   const [active, setActive] = useState(0);
-  // Bumped every time `active` changes, and folded into the active scene's own
-  // key below — every scene stays mounted (see the comment on that further
-  // down), so its svc-* keyframe loops never stop, and a scene brought back
-  // into view would otherwise resume wherever that loop already was instead
-  // of starting fresh. Remounting just the incoming scene on each switch is
-  // what makes it look like the transition *causes* the animation to start,
-  // rather than a crossfade between two things already mid-motion.
+  // Bumped whenever `active` changes and folded into the current scene's key:
+  // remounting the incoming illustration restarts its svc-* loop, so it reads
+  // as starting up on arrival rather than already being mid-motion.
   const [cycle, setCycle] = useState(0);
   useEffect(() => {
     setCycle((c) => c + 1);
   }, [active]);
 
-  /* Scroll drives the section: the active service is the last row whose heading
-     has reached the focal line. Nothing in the list opens or closes any more —
-     the detail lives in a sticky stage that is out of the flow — so the rows
-     never move, and reading their live positions is both exact and stable. An
-     accordion could not do this: collapsing a panel moved every heading below
-     it, which let one switch shove the next heading past the line too, and the
-     section skipped a row and lurched while it did. */
   useEffect(() => {
-    const root = ref.current;
-    const heads = root ? Array.from(root.querySelectorAll("[data-svc-row]")) : [];
-    if (!heads.length) return;
+    if (!motion) return;
+    const track = trackRef.current;
+    if (!track) return;
+    const scenes = Array.from(track.querySelectorAll("[data-svc-scene]"));
+    const last = scenes.length - 1;
 
     let raf = 0;
-    const pick = () => {
+    const update = () => {
       raf = 0;
-      const focal = window.innerHeight * 0.5;
-      let next = 0;
-      heads.forEach((h, i) => {
-        if (h.getBoundingClientRect().top <= focal) next = i;
+      // SVC_STEP viewports of scroll per service; the track is sized to match.
+      const vh = window.innerHeight * SVC_STEP;
+      const p = Math.min(last, Math.max(0, -track.getBoundingClientRect().top / vh));
+      scenes.forEach((el, i) => {
+        const t = p - i;
+        const span = 1 - 2 * SVC_HOLD;
+        const inn = svcEase(svcClamp((-t - SVC_HOLD) / span));
+        const out = svcEase(svcClamp((t - SVC_HOLD) / span));
+        el.style.setProperty("--in", inn.toFixed(4));
+        el.style.setProperty("--out", out.toFixed(4));
+        const on = inn < 0.999 && out < 0.999;
+        el.classList.toggle("is-on", on);
       });
-      setActive(next);
+      setActive(Math.round(p));
     };
     const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(pick);
+      if (!raf) raf = requestAnimationFrame(update);
     };
 
-    pick();
+    update();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
-    /* The stylesheet is compiled in the browser, so that first read can land on
-       a page that has not been laid out yet, with every heading stacked at the
-       top and therefore already "past" the line. Re-run it whenever the section
-       settles into a new size. */
     const ro = new ResizeObserver(onScroll);
-    ro.observe(root);
+    ro.observe(track);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, []);
+  }, [motion]);
 
   return (
-    <section ref={ref} id="services" className="bg-paper py-24 sm:py-32 lg:py-40">
+    <section
+      id="services"
+      className={"svc-story overflow-x-clip bg-paper pt-24 sm:pt-32 lg:pt-40" + (motion ? " is-motion" : "")}
+      style={{ "--svc-n": services.length, "--svc-step": SVC_STEP }}
+    >
       <div className="mx-auto max-w-[1600px] px-5 sm:px-8 lg:px-12">
         <SplitHeading
           as="h2"
           text="Powerful engineering services for your product"
           className="display text-display-lg max-w-[14ch]"
         />
+      </div>
 
-        <div className="mt-16 lg:mt-24 lg:grid lg:grid-cols-[1.05fr_1fr] lg:gap-20">
-          {/* The stage. Sticky, so it holds still while the list scrolls past
-              it, and absolutely stacked, so swapping service changes nothing
-              about the layout — that is the whole reason this is smooth. Every
-              scene is mounted; only opacity and a small lift move.
+      <div ref={trackRef} className="svc-track">
+        <div className="svc-pin">
+          {services.map((s, i) => {
+            const on = active === i;
+            return (
+              <article
+                key={s.num}
+                data-svc-scene
+                aria-hidden={motion ? !on : undefined}
+                className={"svc-scene" + (i % 2 ? " svc-scene--flip" : "") + (i === 0 ? " is-on" : "")}
+                style={svcVars(i)}
+              >
+                <span aria-hidden className="svc-ghost display">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
 
-              Sticky needs a containing block taller than itself to have
-              anywhere to travel, which is why the wrapper is a plain block
-              under lg — a single-column grid would put the stage in a row of
-              its own and it would scroll straight off — and why the grid above
-              lg is left to stretch its columns rather than align them start. */}
-          <div className="mb-12 lg:order-last lg:mb-0">
-            <div className="sticky top-[calc(var(--nav-h)+1rem)] bg-paper lg:top-[max(calc(var(--nav-h)+2rem),18vh)]">
-              <div className="relative h-56 sm:h-72 lg:h-[26rem]">
-                {services.map((s, i) => {
-                  const on = active === i;
-                  return (
-                    <div
-                      key={s.num}
-                      aria-hidden={!on}
-                      style={{
-                        opacity: on ? 1 : 0,
-                        transform: on ? "translateY(0) scale(1)" : "translateY(26px) scale(0.96)",
-                        filter: on ? "blur(0px)" : "blur(6px)",
-                        transitionDelay: on ? "120ms" : "0ms",
-                      }}
-                      className="absolute inset-0 flex flex-col items-center justify-center gap-8 transition-all duration-[650ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
-                    >
-                      <div className="flex w-full flex-1 items-center justify-center px-2">
-                        <ServiceScene key={on ? `on-${cycle}` : "off"} icon={s.icon} tone={s.tone} />
-                      </div>
-                      <div className="flex flex-wrap justify-center gap-2">
-                        {s.tags.map((t) => (
-                          <span
-                            key={t}
-                            className="meta rounded-full border border-line px-3.5 py-2 text-ink/70"
-                          >
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* The list. Generous rows so each one gets a moment of its own on the
-              way past, and everything but the active row drops back so the eye
-              is told where it is. The tail of padding is what the stage sticks
-              against while the last row is the active one — without it the
-              stage would come unstuck and drift away before you got there. */}
-          <div className="border-t border-line pb-16 lg:pb-[18rem]">
-            {services.map((s, i) => {
-              const on = active === i;
-              return (
-                <Reveal key={s.num} from="left" delay={i * 0.09} scaleFrom={1} rotate={0.5} rule>
-                  <div
-                    data-svc-row
-                    className="grid gap-4 py-10 transition-opacity duration-500 sm:py-14 lg:py-[4.5rem]"
-                    style={{ opacity: on ? 1 : 0.4 }}
+                <div className="svc-text">
+                  <h3
+                    className="svc-layer display text-[clamp(2.25rem,4.8vw,4.75rem)] font-black!"
+                    style={{ "--k": 1 }}
                   >
-                    <RevealLayer as="span" from="left" distance={20} className="block">
+                    {s.title}
+                  </h3>
+                  <p
+                    className="svc-layer mt-5 max-w-md text-[15px] leading-[1.75] text-muted-2 sm:text-[16px]"
+                    style={{ "--k": 1.35 }}
+                  >
+                    {s.blurb}
+                  </p>
+                  <div className="svc-layer mt-6 flex flex-wrap gap-2" style={{ "--k": 1.7 }}>
+                    {s.tags.map((t) => (
                       <span
-                        className="display text-display-sm block transition-colors duration-500"
-                        style={{ color: on ? s.tone : undefined }}
+                        key={t}
+                        className="meta rounded-full border border-line px-3.5 py-2 text-ink/70"
                       >
-                        {s.title}
+                        {t}
                       </span>
-                    </RevealLayer>
-                    <RevealLayer as="span" from="left" delay={0.13} distance={20} className="block">
-                      <span className="block max-w-lg text-[14px] leading-[1.7] text-muted-2">
-                        {s.blurb}
-                      </span>
-                    </RevealLayer>
+                    ))}
                   </div>
-                </Reveal>
-              );
-            })}
-          </div>
+                </div>
+
+                <div className="svc-card-wrap">
+                  <div
+                    aria-hidden
+                    className="svc-glow"
+                    style={{ background: `radial-gradient(closest-side, ${s.tone}40, transparent)` }}
+                  />
+                  {/* The illustration on its own, no window around it — it is
+                      the moving part, so it carries the flight by itself. */}
+                  <div className="svc-card">
+                    <div className="flex w-full scale-100 items-center justify-center sm:scale-[1.25] lg:scale-[1.75]">
+                      <ServiceScene
+                        key={on ? `on-${cycle}` : "off"}
+                        icon={s.icon}
+                        tone={s.tone}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>

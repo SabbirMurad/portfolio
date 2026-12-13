@@ -1,4 +1,4 @@
-/* global React, profile, socials, navLinks */
+/* global React, profile, socials, navLinks, SocialIcon */
 function Footer() {
   return (
     <footer className="bg-paper pt-20">
@@ -41,9 +41,14 @@ function Footer() {
                       href={s.href}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-[13px] transition-colors hover:text-vermilion"
+                      className="group flex items-center gap-2.5 text-[13px] transition-colors hover:text-vermilion"
                     >
-                      {s.label} ↗
+                      {/* Fixed-width slot so the labels line up even though
+                          the Fiverr mark is wider than the square ones. */}
+                      <span className="flex w-[22px] shrink-0 justify-center text-muted-2 transition-colors group-hover:text-vermilion [&>svg]:h-4 [&>svg]:w-auto">
+                        <SocialIcon label={s.label} />
+                      </span>
+                      {s.label}
                     </a>
                   </li>
                 ))}

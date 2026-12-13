@@ -264,7 +264,7 @@ function Hero() {
         <div className="mx-auto grid max-w-[1600px] grid-cols-1 px-5 sm:grid-cols-3 sm:px-8 lg:px-12">
           <p
             data-hero-tagline-p
-            className="pt-3 text-[15px] font-medium uppercase leading-[1.58] sm:max-w-[24rem] sm:text-[17px]"
+            className="pt-3 text-[15px] font-medium uppercase leading-[1.58] [word-spacing:0.18em] sm:max-w-[24rem] sm:text-[17px]"
           >
             {profile.tagline}
           </p>

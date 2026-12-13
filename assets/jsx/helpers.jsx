@@ -107,6 +107,7 @@ function _revealEntrance(el, opts) {
       scrollTrigger: { trigger: el, start: "top 85%", toggleActions: "play none none none" },
     };
     if (from === "bottom") vars.y = distance;
+    else if (from === "top") vars.y = -distance;
     else vars.x = from === "left" ? -distance : distance;
     _registerEntrance(gsap.from(el, vars));
 

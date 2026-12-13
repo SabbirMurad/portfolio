@@ -19,7 +19,7 @@ function Impact() {
             <Reveal from="right" delay={0.1} rotate={0.8}>
               <div className="lg:pb-3">
                 <RevealLayer distance={22} from="right">
-                  <div className="aspect-square w-full overflow-hidden rounded-sm bg-line lg:ml-auto lg:max-w-[420px]">
+                  <div className="aspect-square w-full overflow-hidden rounded-sm bg-line lg:max-w-[420px]">
                     <img
                       src="/assets/image/sabbir_hassan.webp"
                       alt={profile.fullName}

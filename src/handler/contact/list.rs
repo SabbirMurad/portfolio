@@ -1,9 +1,11 @@
-use actix_web::{ web, HttpResponse, Error };
+use actix_web::{ web, HttpRequest, HttpResponse, Error };
 use mongodb::bson::doc;
 use futures_util::TryStreamExt;
 use serde::Deserialize;
 use crate::BuiltIns::mongo::MongoDB;
 use crate::Model::Contact;
+use crate::Model::Account::AccountRole;
+use crate::Middleware::Auth::{require_access, AccessRequirement};
 use crate::utils::{response::Response, regex::regex_escape};
 
 #[derive(Deserialize)]
@@ -14,7 +16,10 @@ pub struct Params {
     pub offset: Option<u64>,
 }
 
-pub async fn task(query: web::Query<Params>) -> Result<HttpResponse, Error> {
+// Every visitor's name, email and message: admin only.
+pub async fn task(req: HttpRequest, query: web::Query<Params>) -> Result<HttpResponse, Error> {
+    require_access(&req, AccessRequirement::Role(AccountRole::Administrator))?;
+
     let limit = query.limit.unwrap_or(20).clamp(1, 100);
     let offset = query.offset.unwrap_or(0);
 

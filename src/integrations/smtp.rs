@@ -174,19 +174,55 @@ pub fn password_reset_verification_code_template(email: &str, code: &str) -> Mes
     .unwrap()
 }
 
-pub fn contact_message_template(name: &str, from_email: &str, subject: &str, message: &str) -> Message {
-    let smtp_email = env::var("SMTP_EMAIL")
-        .expect("SMTP_EMAIL must be set on .env file");
+/// Escapes text from a visitor before it goes into the HTML part, so a
+/// message can't inject markup or links into the email.
+fn html_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
 
-    let smtp_project_name = env::var("SMTP_PROJECT_NAME")
-        .expect("SMTP_PROJECT_NAME must be set on .env file");
+/// The site's contact form, delivered to my own inbox. Sent from and to
+/// SMTP_EMAIL; Reply-To is the visitor, so answering it goes straight to them.
+/// Everything the visitor typed is untrusted: the address is parsed (not
+/// unwrapped), the display name has to survive header encoding, and every
+/// field is escaped in the HTML part.
+pub fn contact_message_template(
+    name: &str,
+    from_email: &str,
+    subject: &str,
+    message: &str,
+) -> Result<Message, String> {
+    let smtp_email = env::var("SMTP_EMAIL").map_err(|_| "SMTP_EMAIL is not set".to_string())?;
+    let smtp_project_name = env::var("SMTP_PROJECT_NAME").unwrap_or_else(|_| "Portfolio".to_string());
 
-    let from = format!("{} <{}>", smtp_project_name, smtp_email);
+    let own: lettre::Address = smtp_email
+        .parse()
+        .map_err(|e| format!("SMTP_EMAIL is not a valid address: {e}"))?;
+    let visitor: lettre::Address = from_email
+        .parse()
+        .map_err(|_| "Invalid email".to_string())?;
+
+    let (e_name, e_email, e_subject, e_message) = (
+        html_escape(name),
+        html_escape(from_email),
+        html_escape(subject),
+        html_escape(message),
+    );
 
     Message::builder()
-        .from(from.parse().unwrap())
-        .to(smtp_email.parse().unwrap())
-        .reply_to(format!("{} <{}>", name, from_email).parse().unwrap())
+        .from(lettre::message::Mailbox::new(Some(smtp_project_name), own.clone()))
+        .to(lettre::message::Mailbox::new(None, own))
+        .reply_to(lettre::message::Mailbox::new(Some(name.to_string()), visitor))
         .subject(format!("[Contact] {}", subject))
         .multipart(
             MultiPart::alternative()
@@ -201,24 +237,26 @@ pub fn contact_message_template(name: &str, from_email: &str, subject: &str, mes
                             r#"<html><body style="font-family:Arial,sans-serif;background:#f4f4f4;padding:24px">
                             <div style="background:#fff;border-radius:8px;padding:32px;max-width:600px;margin:auto">
                                 <h2 style="margin-top:0">New Contact Message</h2>
-                                <p><strong>Name:</strong> {name}</p>
-                                <p><strong>Email:</strong> {from_email}</p>
-                                <p><strong>Subject:</strong> {subject}</p>
+                                <p><strong>Name:</strong> {e_name}</p>
+                                <p><strong>Email:</strong> {e_email}</p>
+                                <p><strong>Subject:</strong> {e_subject}</p>
                                 <hr style="border:none;border-top:1px solid #eee;margin:16px 0">
-                                <p style="white-space:pre-wrap">{message}</p>
+                                <p style="white-space:pre-wrap">{e_message}</p>
                             </div></body></html>"#
                         )),
                 ),
         )
-        .unwrap()
+        .map_err(|e| e.to_string())
 }
 
 pub fn send_email(message: Message) -> Result<(),String>{
+    // Missing settings are an error for this one send, not a panic that takes
+    // the worker thread down with it.
     let smtp_email = env::var("SMTP_EMAIL")
-    .expect("SMTP_EMAIL must be set on .env file");
+        .map_err(|_| "SMTP_EMAIL is not set".to_string())?;
 
     let smtp_password = env::var("SMTP_PASSWORD")
-    .expect("SMTP_PASSWORD must be set on .env file");
+        .map_err(|_| "SMTP_PASSWORD is not set".to_string())?;
 
     let credential = Credentials::new(
         smtp_email,
@@ -226,7 +264,7 @@ pub fn send_email(message: Message) -> Result<(),String>{
     );
 
     let mailer = SmtpTransport::relay("smtp.gmail.com")
-        .unwrap()
+        .map_err(|e| e.to_string())?
         .credentials(credential)
         .build();
 

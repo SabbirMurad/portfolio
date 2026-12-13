@@ -67,6 +67,18 @@ body {
   overflow-x: hidden;
 }
 
+/* Reveal/RevealLayer entrances that come "from the right" start 20–45px past
+   their resting place and sit there until scrolled to, so before the visitor
+   reaches them the page is wider than the screen (423px on a 390px phone).
+   body's overflow-x: hidden reaches the viewport and hides that on current
+   browsers, but some mobile browsers still let the page pan sideways into
+   it. clip — not hidden — on #root trims it for good: clip makes no scroll
+   container, so the sticky Services stage and FAQ heading still resolve
+   against the page (see the note on html above for what hidden here broke). */
+#root {
+  overflow-x: clip;
+}
+
 /* Server-rendered fallback (pages/common/static_page.html). Hidden under the
    fixed .boot splash until React replaces it; read directly by clients that
    don't run JavaScript, so it only needs to be a plain, legible document. */
@@ -160,12 +172,17 @@ html.lenis body {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: -0.03em;
+  /* The negative tracking above also narrows each space, and in heavy
+     uppercase that leaves words nearly touching ("MY IMPACT" read as one).
+     word-spacing gives the gaps back without loosening the letters. */
+  word-spacing: 0.22em;
   line-height: 0.92;
 }
 .display-tight {
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: -0.045em;
+  word-spacing: 0.24em;
   line-height: 0.9;
 }
 .text-display-xl {
@@ -402,6 +419,160 @@ html.lenis body {
 }
 .svc-bounce-dot {
   animation: svc-bounce-dot 1.2s ease-in-out infinite;
+}
+
+/* ── SERVICES STORY ──
+   A pinned stage, one service at a time, moved by the scroll (see the
+   comment over SVC_PATHS in sections/services.jsx). The script writes --in
+   and --out on each scene; each scene's own path variables say where its
+   card and text come from and go to. Without .is-motion (reduced motion)
+   the scenes simply stack in the page, all at rest. */
+.svc-scene {
+  --in: 0;
+  --out: 0;
+  --ix: 0px; --iy: 0px; --irx: 0deg; --iry: 0deg; --irz: 0deg; --is: 0;
+  --ox: 0px; --oy: 0px; --orx: 0deg; --ory: 0deg; --orz: 0deg; --os: 0;
+  --tix: 0px; --tiy: 0px; --tox: 0px; --toy: 0px;
+  --gx: -30vw;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 2rem;
+  width: min(1600px, 100%);
+  margin: 0 auto;
+  padding: 4rem 20px;
+}
+.svc-text {
+  position: relative;
+  z-index: 2;
+}
+.svc-card-wrap {
+  position: relative;
+  order: -1;
+}
+.svc-glow {
+  position: absolute;
+  inset: -12%;
+  z-index: 0;
+  pointer-events: none;
+  filter: blur(10px);
+}
+.svc-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 34vh;
+  min-height: 240px;
+}
+.svc-ghost {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: -2%;
+  translate: 0 -50%;
+  font-size: min(42vw, 560px);
+  line-height: 0.8;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(11, 11, 11, 0.07);
+  user-select: none;
+  pointer-events: none;
+}
+.svc-scene--flip .svc-ghost {
+  left: auto;
+  right: -2%;
+}
+/* On a phone the stage is one column, so the number would sit right behind
+   the illustration and the title; it only reads as background beside them. */
+@media (max-width: 1023px) {
+  .svc-ghost {
+    display: none;
+  }
+}
+@media (min-width: 1024px) {
+  .svc-scene {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    gap: 64px;
+    padding: 4rem 48px;
+  }
+  .svc-card-wrap {
+    order: 0;
+  }
+  .svc-scene--flip {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+  .svc-scene--flip .svc-card-wrap {
+    order: -1;
+  }
+  .svc-card {
+    height: min(58vh, 560px);
+  }
+}
+
+/* The motion version: --svc-step viewports of scroll per service (set from
+   sections/services.jsx), one viewport for the pinned stage itself, 0.4 more
+   at the end so the last service holds a moment before the page moves on. */
+.svc-story.is-motion .svc-track {
+  height: calc(((var(--svc-n) - 1) * var(--svc-step, 1) + 1.4) * 100vh);
+}
+.svc-story.is-motion .svc-pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: clip;
+}
+.svc-story.is-motion .svc-scene {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  padding-top: calc(var(--nav-h) + 1.5rem);
+  padding-bottom: 2rem;
+  visibility: hidden;
+  pointer-events: none;
+}
+.svc-story.is-motion .svc-scene.is-on {
+  visibility: visible;
+  pointer-events: auto;
+}
+.svc-story.is-motion .svc-card {
+  will-change: transform, opacity;
+  opacity: calc(1 - var(--in) * 0.5 - var(--out) * 0.9);
+  transform: perspective(1700px)
+    translate3d(
+      calc(var(--in) * var(--ix) + var(--out) * var(--ox)),
+      calc(var(--in) * var(--iy) + var(--out) * var(--oy)),
+      0
+    )
+    rotateX(calc(var(--in) * var(--irx) + var(--out) * var(--orx)))
+    rotateY(calc(var(--in) * var(--iry) + var(--out) * var(--ory)))
+    rotateZ(calc(var(--in) * var(--irz) + var(--out) * var(--orz)))
+    scale(calc(1 + var(--in) * var(--is) + var(--out) * var(--os)));
+}
+.svc-story.is-motion .svc-glow {
+  opacity: calc(1 - var(--in) * 1.6 - var(--out) * 1.6);
+}
+/* --k is each text layer's depth: the further back it rides, the further it
+   travels, so title, blurb and tags fan apart in motion and close up at rest. */
+.svc-story.is-motion .svc-layer {
+  will-change: transform, opacity;
+  opacity: calc(1 - var(--in) * 2.2 - var(--out) * 2.6);
+  transform: translate3d(
+    calc((var(--in) * var(--tix) + var(--out) * var(--tox)) * var(--k, 1)),
+    calc((var(--in) * var(--tiy) + var(--out) * var(--toy)) * var(--k, 1)),
+    0
+  );
+}
+.svc-story.is-motion .svc-ghost {
+  opacity: calc(1 - var(--in) * 1.4 - var(--out) * 1.6);
+  transform: translate3d(calc(var(--in) * var(--gx) - var(--out) * var(--gx)), 0, 0);
+}
+@media (max-width: 1023px) {
+  .svc-story.is-motion .svc-scene {
+    gap: 1.5rem;
+  }
 }
 
 /* ── HIDE NATIVE CURSOR ──
