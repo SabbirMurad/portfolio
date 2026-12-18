@@ -467,6 +467,22 @@ html.lenis body {
   height: 34vh;
   min-height: 240px;
 }
+/* How much a scene's illustration is enlarged. zoom rather than scale(), so
+   its hairline borders are enlarged before they are snapped to the pixel grid
+   and stay one crisp pixel (see SVC_BORDER in sections/services.jsx). */
+.svc-zoom {
+  zoom: 1;
+}
+@media (min-width: 640px) {
+  .svc-zoom {
+    zoom: 1.25;
+  }
+}
+@media (min-width: 1024px) {
+  .svc-zoom {
+    zoom: 1.75;
+  }
+}
 .svc-ghost {
   position: absolute;
   z-index: 0;

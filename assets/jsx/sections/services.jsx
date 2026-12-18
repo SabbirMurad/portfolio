@@ -22,6 +22,10 @@ const SVC_LINE_STRONG = "rgba(11, 11, 11, 0.22)";
 // Outlines (frames, rails, connectors) are drawn in the heading ink, as hairlines.
 // The stage scales a scene up to 1.75x on desktop, so 0.6px lands at about 1px
 // there, and on a phone (1x) it is the thinnest line the screen can draw.
+// The stage enlarges a scene with CSS zoom (.svc-zoom in global.css), not a
+// scale() transform: a border under 1px is rounded up to a whole pixel before
+// a transform is applied, so 0.6px came out ~1.75px; under zoom the width is
+// enlarged first (0.6 x 1.75 = 1.05) and then snapped, to one crisp pixel.
 const SVC_INK = "#0b0b0b";
 const SVC_HAIR = "0.6px";
 const SVC_BORDER = `${SVC_HAIR} solid ${SVC_INK}`;
@@ -413,7 +417,7 @@ function Services() {
                   {/* The illustration on its own, no window around it — it is
                       the moving part, so it carries the flight by itself. */}
                   <div className="svc-card">
-                    <div className="flex w-full scale-100 items-center justify-center sm:scale-[1.25] lg:scale-[1.75]">
+                    <div className="svc-zoom flex w-full items-center justify-center">
                       <ServiceScene
                         key={on ? `on-${cycle}` : "off"}
                         icon={s.icon}
