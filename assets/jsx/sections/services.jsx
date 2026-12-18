@@ -19,6 +19,12 @@
  */
 const SVC_LINE = "rgba(11, 11, 11, 0.14)";
 const SVC_LINE_STRONG = "rgba(11, 11, 11, 0.22)";
+// Outlines (frames, rails, connectors) are drawn in the heading ink, as hairlines.
+// The stage scales a scene up to 1.75x on desktop, so 0.6px lands at about 1px
+// there, and on a phone (1x) it is the thinnest line the screen can draw.
+const SVC_INK = "#0b0b0b";
+const SVC_HAIR = "0.6px";
+const SVC_BORDER = `${SVC_HAIR} solid ${SVC_INK}`;
 
 function ServiceScene({ icon, tone }) {
   switch (icon) {
@@ -28,8 +34,8 @@ function ServiceScene({ icon, tone }) {
           {[0, 1].map((row) => (
             <div
               key={row}
-              className="flex items-center gap-3 rounded-[4px] border px-4 py-3"
-              style={{ borderColor: SVC_LINE_STRONG }}
+              className="flex items-center gap-3 rounded-[4px] px-4 py-3"
+              style={{ border: SVC_BORDER }}
             >
               <span
                 className="svc-blink h-2 w-2 shrink-0 rounded-full"
@@ -39,7 +45,7 @@ function ServiceScene({ icon, tone }) {
               <span className="h-1.5 w-8 rounded-full" style={{ background: SVC_LINE }} />
             </div>
           ))}
-          <div className="relative mt-1 h-px w-full" style={{ background: SVC_LINE }}>
+          <div className="relative mt-1 w-full" style={{ height: SVC_HAIR, background: SVC_INK }}>
             <span
               className="svc-flow top-1/2 h-2 w-2 -translate-y-1/2 rounded-full"
               style={{ background: tone }}
@@ -50,12 +56,12 @@ function ServiceScene({ icon, tone }) {
     case "globe":
       return (
         <div
-          className="w-full max-w-[320px] overflow-hidden rounded-[8px] border bg-paper"
-          style={{ borderColor: SVC_LINE_STRONG }}
+          className="w-full max-w-[320px] overflow-hidden rounded-[8px] bg-paper"
+          style={{ border: SVC_BORDER }}
         >
           <div
-            className="flex items-center gap-2 border-b px-3.5 py-2.5"
-            style={{ borderColor: SVC_LINE }}
+            className="flex items-center gap-2 px-3.5 py-2.5"
+            style={{ borderBottom: SVC_BORDER }}
           >
             {[0, 1, 2].map((i) => (
               <span
@@ -85,8 +91,8 @@ function ServiceScene({ icon, tone }) {
     case "smartphone":
       return (
         <div
-          className="relative h-[190px] w-[104px] overflow-hidden rounded-[20px] border-[3px]"
-          style={{ borderColor: tone }}
+          className="relative h-[190px] w-[104px] overflow-hidden rounded-[20px]"
+          style={{ border: SVC_BORDER }}
         >
           <div className="svc-scroll absolute inset-x-0 top-0 flex flex-col gap-2.5 p-2.5">
             {[...Array(6)].map((_, i) => (
@@ -119,12 +125,12 @@ function ServiceScene({ icon, tone }) {
     case "monitor":
       return (
         <div
-          className="w-full max-w-[320px] overflow-hidden rounded-[8px] border bg-paper"
-          style={{ borderColor: SVC_LINE_STRONG }}
+          className="w-full max-w-[320px] overflow-hidden rounded-[8px] bg-paper"
+          style={{ border: SVC_BORDER }}
         >
           <div
-            className="flex items-center gap-2 border-b px-3.5 py-2.5"
-            style={{ borderColor: SVC_LINE }}
+            className="flex items-center gap-2 px-3.5 py-2.5"
+            style={{ borderBottom: SVC_BORDER }}
           >
             {[0, 1, 2].map((i) => (
               <span
@@ -162,7 +168,8 @@ function ServiceScene({ icon, tone }) {
       ];
       return (
         <svg viewBox="0 0 140 80" className="h-28 w-full max-w-[280px]">
-          <g stroke={SVC_LINE_STRONG} strokeWidth="1.5">
+          {/* viewBox units: this svg draws at 2x its viewBox, so 0.3 matches the 0.6px hairlines elsewhere. */}
+          <g stroke={SVC_INK} strokeWidth="0.3">
             <line x1="20" y1="20" x2="70" y2="40" />
             <line x1="20" y1="60" x2="70" y2="40" />
             <line x1="70" y1="40" x2="120" y2="18" />
@@ -187,8 +194,8 @@ function ServiceScene({ icon, tone }) {
       return (
         <div className="flex w-full max-w-[260px] flex-col gap-3">
           <div
-            className="max-w-[75%] rounded-[12px] rounded-bl-[3px] border bg-paper px-4 py-2.5"
-            style={{ borderColor: SVC_LINE_STRONG }}
+            className="max-w-[75%] rounded-[12px] rounded-bl-[3px] bg-paper px-4 py-2.5"
+            style={{ border: SVC_BORDER }}
           >
             <span className="block h-2 w-20 rounded-full" style={{ background: SVC_LINE }} />
           </div>
